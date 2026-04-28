@@ -1,0 +1,19 @@
+{
+  "name": "ishyiga-distribution-system",
+  "version": "1.0.0",
+  "description": "Web system for managing one-time Isyiga distribution to citizens.",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node src/server.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "deasync": "^0.1.29",
+    "sqlite3": "^5.1.7",
+    "ejs": "^3.1.10",
+    "exceljs": "^4.4.0",
+    "express": "^4.21.2",
+    "express-session": "^1.18.1"
+  }
+}

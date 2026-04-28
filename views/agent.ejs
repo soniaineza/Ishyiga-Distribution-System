@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Agent Dashboard - Isyiga Distribution</title>
+    <link rel="stylesheet" href="/app.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div>
+        <h2 style="margin: 0; font-size: 24px;"> Agent Dashboard</h2>
+      </div>
+      <div style="display: flex; align-items: center; gap: 20px;">
+        <span style="font-weight: 500;"><%= user.fullName %></span>
+        <form method="POST" action="/logout" class="inline">
+          <button style="width: auto; margin: 0; padding: 8px 16px; background: rgba(255,255,255,0.2); font-size: 12px;">Logout</button>
+        </form>
+      </div>
+    </header>
+
+    <main class="container two-col">
+      <section class="card">
+        <h3> Register New Citizen</h3>
+        <p class="muted" style="font-size: 13px; margin-top: -8px;">Enter citizen details for distribution</p>
+        <form id="registerForm">
+          <label>National ID *</label>
+          <input name="national_id" type="text" placeholder="e.g., 1200870045512034" required />
+
+          <label>Full Name *</label>
+          <input name="full_name" type="text" placeholder="Enter complete name" required />
+
+          <label>Village *</label>
+          <input name="village" type="text" placeholder="Village name" required />
+
+          <label>Sector *</label>
+          <input name="sector" type="text" placeholder="Sector name" required />
+
+          <label>District *</label>
+          <input name="district" type="text" placeholder="District name" required />
+
+          <label>Phone Number (optional)</label>
+          <input name="phone" type="tel" placeholder="+250 788 123 456" />
+
+          <button type="submit">Register Citizen</button>
+        </form>
+      </section>
+
+      <section class="card">
+        <h3>Distribution Confirmation</h3>
+        <p class="muted" style="font-size: 13px; margin-top: -8px;">Search and confirm distribution</p>
+        <form id="searchForm">
+          <label>National ID *</label>
+          <input id="searchId" type="text" placeholder="e.g., 1200870045512034" required />
+          <button type="submit">Find Citizen</button>
+        </form>
+        <div id="citizenResult" class="result" style="margin-top: 16px; padding: 16px; background: #f7fafc; border-radius: 8px; min-height: 60px; display: none;">
+        </div>
+      </section>
+    </main>
+
+    <div id="toast" class="toast"></div>
+
+    <script>
+      const toast = document.getElementById("toast");
+      const citizenResult = document.getElementById("citizenResult");
+
+      function showToast(text, type = "success") {
+        toast.className = `toast show ${type}`;
+        toast.textContent = text;
+        setTimeout(() => {
+          toast.className = "toast";
+        }, 3000);
+      }
+
+      document.getElementById("registerForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const data = Object.fromEntries(new FormData(e.target).entries());
+        const res = await fetch("/api/citizens", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(data)
+        });
+        const json = await res.json();
+        if (!res.ok) return showToast(json.error || "Registration failed", "error");
+        e.target.reset();
+        showToast("✓ " + json.message);
+      });
+
+      document.getElementById("searchForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const nationalId = document.getElementById("searchId").value.trim();
+        const res = await fetch(`/api/citizens/${encodeURIComponent(nationalId)}`);
+        const json = await res.json();
+        
+        citizenResult.style.display = "block";
+        
+        if (!res.ok) {
+          citizenResult.innerHTML = `<p class="muted">❌ ${json.error || "Citizen not found."}</p>`;
+          return;
+        }
+
+        const alreadyReceived = json.status === "received";
+        let resultHTML = `
+          <div>
+            <p style="margin: 0 0 8px 0;"><strong style="font-size: 16px;">👤 ${json.full_name}</strong></p>
+            <p style="margin: 0 0 8px 0; color: #718096; font-size: 13px;">ID: ${json.national_id}</p>
+            <p style="margin: 0 0 12px 0; font-size: 13px;">📍 ${json.village}, ${json.sector}, ${json.district}</p>
+            <p style="margin: 0 0 12px 0;">
+              Status: <strong style="color: ${alreadyReceived ? '#e53e3e' : '#38a169'};">
+                ${alreadyReceived ? '✓ Already Received' : '○ Not Received'}
+              </strong>
+            </p>
+        `;
+
+        if (alreadyReceived) {
+          resultHTML += `
+            <p class="warn" style="margin: 0; font-size: 13px;">
+              ⚠️ Already served on ${json.given_at || "-"} by ${json.given_by_name || "-"}
+            </p>
+          `;
+        } else {
+          resultHTML += `<button id="confirmBtn" style="background: linear-gradient(135deg, #48bb78 0%, #38a169 100%); margin-top: 8px;">✓ Confirm Isyiga Given</button>`;
+        }
+        
+        resultHTML += `</div>`;
+        citizenResult.innerHTML = resultHTML;
+
+        if (!alreadyReceived) {
+          document.getElementById("confirmBtn").addEventListener("click", async () => {
+            const confirmRes = await fetch("/api/distributions/confirm", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ national_id: nationalId })
+            });
+            const confirmJson = await confirmRes.json();
+            if (!confirmRes.ok) return showToast(confirmJson.error || "Unable to confirm", "error");
+            showToast("✓ " + confirmJson.message);
+            document.getElementById("confirmBtn").disabled = true;
+            document.getElementById("confirmBtn").textContent = "✓ Confirmed";
+          });
+        }
+      });
+    </script>
+  </body>
+</html>

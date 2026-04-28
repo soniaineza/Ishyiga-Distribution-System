@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Admin Dashboard - Isyiga Distribution</title>
+    <link rel="stylesheet" href="/app.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div>
+        <h2 style="margin: 0; font-size: 24px;"> Admin Dashboard</h2>
+      </div>
+      <div style="display: flex; align-items: center; gap: 20px;">
+        <span style="font-weight: 500;"><%= user.fullName %></span>
+        <form method="POST" action="/logout" class="inline">
+          <button style="width: auto; margin: 0; padding: 8px 16px; background: rgba(255,255,255,0.2); font-size: 12px;">Logout</button>
+        </form>
+      </div>
+    </header>
+
+    <main class="container">
+      <section class="stats" id="stats">
+        <div class="card">
+          <h4> Total Registered</h4>
+          <p id="registered" style="margin: 0; font-size: 36px; font-weight: 700; color: #667eea;">0</p>
+        </div>
+        <div class="card">
+          <h4>✓ Total Served</h4>
+          <p id="served" style="margin: 0; font-size: 36px; font-weight: 700; color: #48bb78;">0</p>
+        </div>
+        <div class="card">
+          <h4> Remaining</h4>
+          <p id="remaining" style="margin: 0; font-size: 36px; font-weight: 700; color: #ed8936;">0</p>
+        </div>
+      </section>
+
+      <section class="card">
+        <h3>🔍 Filter & Search</h3>
+        <p class="muted" style="margin-top: -8px; margin-bottom: 16px;">Refine your reports with filters</p>
+        <form id="filterForm" class="grid">
+          <input name="district" placeholder="Filter by District" />
+          <input name="sector" placeholder="Filter by Sector" />
+          <input name="village" placeholder="Filter by Village" />
+          <select name="agent_id">
+            <option value="">All Agents</option>
+            <% agents.forEach((agent) => { %>
+            <option value="<%= agent.id %>"><%= agent.full_name %></option>
+            <% }) %>
+          </select>
+          <input name="from_date" type="date" />
+          <input name="to_date" type="date" />
+          <button type="submit">Apply Filters</button>
+        </form>
+        <div class="actions">
+          <button id="csvBtn" style="background: linear-gradient(135deg, #f6ad55 0%, #ed8936 100%);">📥 Download CSV</button>
+          <button id="excelBtn" style="background: linear-gradient(135deg, #4299e1 0%, #3182ce 100%);">📊 Download Excel</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <h3> Distribution Records</h3>
+        <p class="muted" style="margin-top: -8px; margin-bottom: 16px;">All registered citizens and their distribution status</p>
+        <div class="table-wrap">
+          <table id="recordsTable">
+            <thead>
+              <tr>
+                <th>National ID</th>
+                <th>Citizen Name</th>
+                <th>Location</th>
+                <th>Status</th>
+                <th>Distribution Date</th>
+                <th>Distributed By</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td colspan="6" style="text-align: center; color: #718096;">Loading...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+
+    <script>
+      let currentParams = new URLSearchParams();
+
+      async function loadSummary() {
+        const res = await fetch("/api/reports/summary");
+        const data = await res.json();
+        document.getElementById("registered").textContent = data.total_registered;
+        document.getElementById("served").textContent = data.total_served;
+        document.getElementById("remaining").textContent = data.remaining;
+      }
+
+      async function loadRecords() {
+        const res = await fetch(`/api/reports/records?${currentParams.toString()}`);
+        const data = await res.json();
+        const tbody = document.querySelector("#recordsTable tbody");
+        tbody.innerHTML = "";
+
+        if (data.records.length === 0) {
+          tbody.innerHTML = `<tr><td colspan="6" style="text-align: center; color: #718096; padding: 24px;">No records found</td></tr>`;
+          return;
+        }
+
+        data.records.forEach((r) => {
+          const tr = document.createElement("tr");
+          const statusBadge = r.status === "received" 
+            ? `<span style="background: #c6f6d5; color: #22543d; padding: 4px 8px; border-radius: 4px; font-size: 12px; font-weight: 600;">✓ Received</span>`
+            : `<span style="background: #fed7d7; color: #742a2a; padding: 4px 8px; border-radius: 4px; font-size: 12px; font-weight: 600;">○ Not Received</span>`;
+          tr.innerHTML = `
+            <td><code style="background: #f7fafc; padding: 4px 8px; border-radius: 4px; font-size: 12px;">${r.national_id}</code></td>
+            <td><strong>${r.full_name}</strong></td>
+            <td style="font-size: 13px;">${r.village}, ${r.sector}, ${r.district}</td>
+            <td>${statusBadge}</td>
+            <td style="font-size: 13px; color: #718096;">${r.given_at ? new Date(r.given_at).toLocaleDateString('en-US', {year: 'numeric', month: 'short', day: 'numeric'}) : "-"}</td>
+            <td style="font-size: 13px;">${r.employee || "-"}</td>
+          `;
+          tbody.appendChild(tr);
+        });
+      }
+
+      document.getElementById("filterForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        currentParams = new URLSearchParams(new FormData(e.target));
+        await loadRecords();
+      });
+
+      document.getElementById("csvBtn").addEventListener("click", () => {
+        window.location.href = `/api/reports/export?${currentParams.toString()}&format=csv`;
+      });
+
+      document.getElementById("excelBtn").addEventListener("click", () => {
+        window.location.href = `/api/reports/export?${currentParams.toString()}&format=excel`;
+      });
+
+      loadSummary();
+      loadRecords();
+
+      // Refresh summary every 5 seconds
+      setInterval(loadSummary, 5000);
+    </script>
+  </body>
+</html>
